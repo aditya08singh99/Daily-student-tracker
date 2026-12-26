@@ -26,6 +26,20 @@ button{border:1px solid var(--line);background:var(--panel2);color:var(--text);p
 .notice{background:#172a2a;border:1px solid #285443;color:#b9f6ce;padding:12px;border-radius:12px;font-size:13px;margin-top:15px}
 footer{text-align:center;color:#74869d;font-size:12px;margin-top:22px}
 @media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}.wrap{padding:20px 12px 35px}}
+
+/* Day-of-week routine selector & reorder controls */
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{padding:6px 10px;font-size:12px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:pointer}
+.tab.active{background:#1c3b5e;border-color:var(--blue);color:var(--text)}
+.section-controls{display:flex;align-items:center;gap:6px}
+.icon-btn{padding:3px 7px;font-size:12px;border-radius:7px;background:transparent;border:1px solid var(--line);color:var(--muted);cursor:pointer}
+.icon-btn:hover:not(:disabled){color:var(--text);border-color:var(--blue)}
+.icon-btn:disabled{opacity:.3;cursor:not-allowed}
+.reminder-row{display:flex;align-items:center;gap:6px;padding:8px 14px;background:#121e30;border-top:1px solid #202f43;font-size:12px;color:var(--muted)}
+.reminder-row input[type="time"]{background:#0c1625;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 6px;font:inherit}
+.toast{position:fixed;bottom:20px;right:20px;background:#17683b;border:1px solid #4ade80;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px;z-index:999;display:none;max-width:300px}
+.toast.show{display:block}
 </style>
 </head>
 <body>
@@ -50,14 +64,22 @@ footer{text-align:center;color:#74869d;font-size:12px;margin-top:22px}
 
   <div class="layout">
     <main class="card">
-      <h2>📚 Your timetable</h2><div class="muted">Tick an activity when you finish it. Your progress saves automatically on this device.</div>
+      <h2>📚 Your timetable</h2>
+      <div class="muted">Routines and changes save automatically. Use ▲/▼ to reorder blocks or set reminders below.</div>
+      <div class="toolbar">
+        <div class="tabs" id="routineTabs" aria-label="Choose routine template"></div>
+        <div class="actions" style="margin-top:0">
+          <button type="button" id="enableAlertsBtn" class="mini">🔔 Enable notifications</button>
+          <button type="button" id="addSectionBtn" class="mini">+ Add routine</button>
+        </div>
+      </div>
       <div id="schedule"></div>
     </main>
     <aside>
       <section class="card">
         <h2>📝 Daily reflection</h2><p class="muted">Write what you learned, what was difficult, and what to improve tomorrow.</p>
         <textarea id="notes" placeholder="Today I learned...&#10;My toughest question was...&#10;Tomorrow I will..."></textarea>
-        <div class="actions"><button id="saveNotes" class="primary">Save notes</button><span class="muted mini" id="noteStatus" aria-live="polite"></span></div>
+        <div class="actions"><button type="button" id="saveNotes" class="primary">Save notes</button><span class="muted mini" id="noteStatus" aria-live="polite"></span></div>
       </section>
       <section class="card">
         <h2>📈 Last 7 days</h2><p class="muted">Your daily completion history on this device.</p>
@@ -65,89 +87,442 @@ footer{text-align:center;color:#74869d;font-size:12px;margin-top:22px}
       </section>
       <section class="card">
         <h2>⚙️ Your data</h2><p class="muted">Your information stays in this browser. Export a backup occasionally.</p>
-        <div class="actions"><button id="exportBtn">Export backup</button><button id="importBtn">Import backup</button><input id="importFile" type="file" accept="application/json" hidden></div>
-        <div class="actions"><button id="resetDay" class="danger">Clear this day's ticks</button></div>
+        <div class="actions"><button type="button" id="exportBtn">Export backup</button><button type="button" id="importBtn">Import backup</button><input id="importFile" type="file" accept="application/json" hidden></div>
+        <div class="actions"><button type="button" id="resetDay" class="danger">Clear this day's ticks</button></div>
         <div class="notice">Offline ready: this app uses no internet, accounts, ads, or external libraries. Keep using the same browser on the same laptop to retain your saved progress.</div>
       </section>
     </aside>
   </div>
   <footer>Made for your JEE + skills journey · Data is stored locally in your browser</footer>
 </div>
+
+<div id="toast" class="toast" role="alert" aria-live="assertive"></div>
+
 <script>
-const schedule=[
- {title:"Morning routine",time:"6:30 – 7:30 AM",tasks:["Wake up and freshen up","Breakfast and get ready","Quick formula revision"]},
- {title:"Coaching classes",time:"7:30 AM – 1:30 PM",tasks:["Attend coaching","Understand concepts and note doubts"]},
- {title:"Lunch and break",time:"1:30 – 3:00 PM",tasks:["Have lunch","Rest and relax"]},
- {title:"JEE revision",time:"3:00 – 4:15 PM",tasks:["Revise today's coaching topics","Make short notes"]},
- {title:"JEE question practice",time:"4:30 – 5:45 PM",tasks:["Solve Physics questions","Solve Chemistry questions","Solve Mathematics questions"]},
- {title:"Refresh break",time:"5:45 – 6:30 PM",tasks:["Have a snack and relax","Physical activity"]},
- {title:"Python coding",time:"6:30 – 7:15 PM",tasks:["Learn one new Python concept","Write and run code yourself"]},
- {title:"English practice",time:"7:15 – 7:45 PM",tasks:["Learn 5 new words","Listen to English","Speak English for 10 minutes"]},
- {title:"Dinner",time:"7:45 – 8:30 PM",tasks:["Dinner and relaxation"]},
- {title:"JEE final revision",time:"8:30 – 9:30 PM",tasks:["Complete coaching homework","Revise formulas","Analyse mistakes"]},
- {title:"Night routine",time:"9:30 – 10:00 PM",tasks:["Prepare tomorrow's bag","Plan tomorrow","Get ready for sleep"]}
+const DEFAULT_SCHEDULE = [
+  { id: "r1", title: "Morning routine", time: "6:30 – 7:30 AM", reminder: "", jee: false, tasks: ["Wake up and freshen up", "Breakfast and get ready", "Quick formula revision"] },
+  { id: "r2", title: "Coaching classes", time: "7:30 AM – 1:30 PM", reminder: "", jee: false, tasks: ["Attend coaching", "Understand concepts and note doubts"] },
+  { id: "r3", title: "Lunch and break", time: "1:30 – 3:00 PM", reminder: "", jee: false, tasks: ["Have lunch", "Rest and relax"] },
+  { id: "r4", title: "JEE revision", time: "3:00 – 4:15 PM", reminder: "15:00", jee: true, tasks: ["Revise today's coaching topics", "Make short notes"] },
+  { id: "r5", title: "JEE question practice", time: "4:30 – 5:45 PM", reminder: "16:30", jee: true, tasks: ["Solve Physics questions", "Solve Chemistry questions", "Solve Mathematics questions"] },
+  { id: "r6", title: "Refresh break", time: "5:45 – 6:30 PM", reminder: "", jee: false, tasks: ["Have a snack and relax", "Physical activity"] },
+  { id: "r7", title: "Python coding", time: "6:30 – 7:15 PM", reminder: "18:30", jee: false, tasks: ["Learn one new Python concept", "Write and run code yourself"] },
+  { id: "r8", title: "English practice", time: "7:15 – 7:45 PM", reminder: "19:15", jee: false, tasks: ["Learn 5 new words", "Listen to English", "Speak English for 10 minutes"] },
+  { id: "r9", title: "Dinner", time: "7:45 – 8:30 PM", reminder: "", jee: false, tasks: ["Dinner and relaxation"] },
+  { id: "r10", title: "JEE final revision", time: "8:30 – 9:30 PM", reminder: "20:30", jee: true, tasks: ["Complete coaching homework", "Revise formulas", "Analyse mistakes"] },
+  { id: "r11", title: "Night routine", time: "9:30 – 10:00 PM", reminder: "", jee: false, tasks: ["Prepare tomorrow's bag", "Plan tomorrow", "Get ready for sleep"] }
 ];
-const allTasks=schedule.flatMap((s,si)=>s.tasks.map((task,ti)=>({id:`${si}-${ti}`,task,section:s.title})));
-const STORAGE="studentTrackerOffline_v1";
-let data={};
-try{data=JSON.parse(localStorage.getItem(STORAGE)||"{}")}catch(e){data={}}
-const today=()=>new Date().toLocaleDateString("en-CA");
-const picker=document.getElementById("dayPicker");
-picker.value=today();
-let selected=picker.value;
-function record(day){if(!data[day])data[day]={done:[],notes:""};return data[day]}
-function save(){localStorage.setItem(STORAGE,JSON.stringify(data))}
-function render(){
- const r=record(selected);document.getElementById("notes").value=r.notes||"";
- const root=document.getElementById("schedule");root.innerHTML="";
- schedule.forEach((s,si)=>{
-  const section=document.createElement("div");section.className="section";
-  const head=document.createElement("div");head.className="section-head";
-  head.innerHTML=`<b>${s.title}</b><span class="time">${s.time}</span>`;section.appendChild(head);
-  s.tasks.forEach((task,ti)=>{
-   const id=`${si}-${ti}`,label=document.createElement("label");label.className="task"+(r.done.includes(id)?" done":"");
-   const cb=document.createElement("input");cb.type="checkbox";cb.checked=r.done.includes(id);cb.addEventListener("change",()=>{
-    const current=record(selected);if(cb.checked){if(!current.done.includes(id))current.done.push(id)}else{current.done=current.done.filter(x=>x!==id)}
-    save();render();
-   });
-   const span=document.createElement("span");span.textContent=task;label.append(cb,span);section.appendChild(label);
-  });root.appendChild(section);
- });
- updateStats();
+
+const WEEKEND_SCHEDULE = [
+  { id: "w1", title: "Morning & Mock Test Prep", time: "7:30 – 8:30 AM", reminder: "", jee: false, tasks: ["Wake up and freshen up", "Quick formula scan"] },
+  { id: "w2", title: "Full JEE Practice / Mock Test", time: "9:00 AM – 12:00 PM", reminder: "09:00", jee: true, tasks: ["Attempt timed mock test", "Mark tough questions"] },
+  { id: "w3", title: "Lunch & Long Rest", time: "12:00 – 2:00 PM", reminder: "", jee: false, tasks: ["Have lunch", "Rest and recharge"] },
+  { id: "w4", title: "Mock Test Analysis", time: "2:00 – 4:00 PM", reminder: "14:00", jee: true, tasks: ["Review mistakes", "Note weak topics"] },
+  { id: "w5", title: "Python Project", time: "4:30 – 6:00 PM", reminder: "16:30", jee: false, tasks: ["Build a small script or feature", "Debug and test"] },
+  { id: "w6", title: "English Speaking & Reading", time: "6:00 – 6:45 PM", reminder: "", jee: false, tasks: ["Read an article aloud", "Write a short summary"] }
+];
+
+const STORAGE = "studentTrackerOffline_v2";
+const OLD_STORAGE = "studentTrackerOffline_v1";
+
+const clone = obj => JSON.parse(JSON.stringify(obj));
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.days && parsed.routines) return parsed;
+    }
+  } catch (e) {}
+  let oldDays = {};
+  try { oldDays = JSON.parse(localStorage.getItem(OLD_STORAGE) || "{}"); } catch (e) {}
+  return {
+    days: oldDays,
+    routines: {
+      weekday: clone(DEFAULT_SCHEDULE),
+      weekend: clone(WEEKEND_SCHEDULE)
+    }
+  };
 }
-function updateStats(){
- const r=record(selected),done=r.done.length,total=allTasks.length,pct=Math.round(done/total*100);
- document.getElementById("percent").textContent=pct+"%";
- document.getElementById("taskCount").textContent=done+"/"+total;
- document.getElementById("progressFill").style.width=pct+"%";
- document.getElementById("progressDetail").textContent=`${done} of ${total} activities completed`;
- document.getElementById("progressLabel").textContent=pct===100?"All tasks completed — excellent work!":pct>=60?"Great progress. Finish what you can.":pct>=25?"Good start. Keep building momentum.":"Small steps add up. Start with one task.";
- const jeeIds=["3-0","3-1","4-0","4-1","4-2","9-0","9-1","9-2"];
- document.getElementById("jeeCount").textContent=jeeIds.filter(x=>r.done.includes(x)).length+"/8";
- let streak=0,d=new Date();while(streak<365){const key=d.toLocaleDateString("en-CA");if((data[key]?.done||[]).length===0)break;streak++;d.setDate(d.getDate()-1)}
- document.getElementById("streak").textContent=streak+" days";
- renderWeekly();
+
+let state = loadState();
+let noteTimer = null;
+let statusResetTimer = null;
+let lastAlertKey = "";
+
+const today = () => new Date().toLocaleDateString("en-CA");
+const picker = document.getElementById("dayPicker");
+picker.value = today();
+let selected = picker.value;
+
+function getRoutineKeyForDate(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dow = new Date(y, m - 1, d).getDay();
+  return (dow === 0 || dow === 6) ? "weekend" : "weekday";
 }
-function renderWeekly(){
- const box=document.getElementById("weekly");box.innerHTML="";
- for(let i=6;i>=0;i--){let d=new Date();d.setDate(d.getDate()-i);let key=d.toLocaleDateString("en-CA"),n=(data[key]?.done||[]).length,p=Math.round(n/allTasks.length*100);
- const row=document.createElement("div");row.className="report-row";
- const label=document.createElement("label");label.textContent=d.toLocaleDateString(undefined,{weekday:"short"});
- const bar=document.createElement("div");bar.className="report-bar";const fill=document.createElement("div");fill.style.width=p+"%";bar.appendChild(fill);
- const val=document.createElement("b");val.textContent=p+"%";row.append(label,bar,val);box.appendChild(row);
- }
+
+let activeRoutineKey = getRoutineKeyForDate(selected);
+
+function getDayRecord(day) {
+  if (!state.days[day] || typeof state.days[day] !== "object") {
+    state.days[day] = { done: [], notes: "" };
+  }
+  if (!Array.isArray(state.days[day].done)) state.days[day].done = [];
+  if (typeof state.days[day].notes !== "string") state.days[day].notes = "";
+  return state.days[day];
 }
-picker.addEventListener("change",()=>{selected=picker.value||today();render()});
-document.getElementById("saveNotes").addEventListener("click",()=>{record(selected).notes=document.getElementById("notes").value;save();document.getElementById("noteStatus").textContent="Saved on this device";setTimeout(()=>document.getElementById("noteStatus").textContent="",2200)});
-document.getElementById("notes").addEventListener("input",()=>{record(selected).notes=document.getElementById("notes").value;save();document.getElementById("noteStatus").textContent="Auto-saving…";});
-document.getElementById("resetDay").addEventListener("click",()=>{if(confirm("Clear all completed ticks and notes for "+selected+"?")){data[selected]={done:[],notes:""};save();render()}});
-document.getElementById("exportBtn").addEventListener("click",()=>{
- const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="student-tracker-backup.json";a.click();URL.revokeObjectURL(url);
+
+function save() {
+  localStorage.setItem(STORAGE, JSON.stringify(state));
+}
+
+function getAllTasksForRoutine(routineKey) {
+  const list = state.routines[routineKey] || [];
+  return list.flatMap(sec => sec.tasks.map((_, ti) => ({ id: `${sec.id}-${ti}`, jee: !!sec.jee })));
+}
+
+function renderTabs() {
+  const box = document.getElementById("routineTabs");
+  if (!box) return;
+  box.innerHTML = "";
+  [
+    { key: "weekday", label: "Mon–Fri Routine" },
+    { key: "weekend", label: "Sat–Sun Routine" }
+  ].forEach(item => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "tab" + (activeRoutineKey === item.key ? " active" : "");
+    btn.textContent = item.label;
+    btn.addEventListener("click", () => {
+      activeRoutineKey = item.key;
+      render();
+    });
+    box.appendChild(btn);
+  });
+}
+
+function render() {
+  renderTabs();
+  const r = getDayRecord(selected);
+  document.getElementById("notes").value = r.notes;
+
+  const list = state.routines[activeRoutineKey] || [];
+  const root = document.getElementById("schedule");
+  root.innerHTML = "";
+
+  list.forEach((sec, si) => {
+    const section = document.createElement("div");
+    section.className = "section";
+
+    const head = document.createElement("div");
+    head.className = "section-head";
+    head.innerHTML = `<div><b>${sec.title}</b> <span class="time">${sec.time}</span></div>`;
+
+    const controls = document.createElement("div");
+    controls.className = "section-controls";
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "icon-btn";
+    upBtn.title = "Move up";
+    upBtn.textContent = "▲";
+    upBtn.disabled = si === 0;
+    upBtn.addEventListener("click", () => {
+      [list[si - 1], list[si]] = [list[si], list[si - 1]];
+      save();
+      render();
+    });
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "icon-btn";
+    downBtn.title = "Move down";
+    downBtn.textContent = "▼";
+    downBtn.disabled = si === list.length - 1;
+    downBtn.addEventListener("click", () => {
+      [list[si], list[si + 1]] = [list[si + 1], list[si]];
+      save();
+      render();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "icon-btn";
+    delBtn.title = "Delete routine";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", () => {
+      if (confirm(`Delete "${sec.title}" from ${activeRoutineKey} routine?`)) {
+        list.splice(si, 1);
+        save();
+        render();
+      }
+    });
+
+    controls.append(upBtn, downBtn, delBtn);
+    head.appendChild(controls);
+    section.appendChild(head);
+
+    sec.tasks.forEach((task, ti) => {
+      const id = `${sec.id}-${ti}`;
+      const label = document.createElement("label");
+      label.className = "task" + (r.done.includes(id) ? " done" : "");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = r.done.includes(id);
+      cb.addEventListener("change", () => {
+        const current = getDayRecord(selected);
+        if (cb.checked) {
+          if (!current.done.includes(id)) current.done.push(id);
+        } else {
+          current.done = current.done.filter(x => x !== id);
+        }
+        save();
+        render();
+      });
+      const span = document.createElement("span");
+      span.textContent = task;
+      label.append(cb, span);
+      section.appendChild(label);
+    });
+
+    const remRow = document.createElement("div");
+    remRow.className = "reminder-row";
+    remRow.innerHTML = `<span>🔔 Reminder:</span>`;
+    const timeInput = document.createElement("input");
+    timeInput.type = "time";
+    timeInput.value = sec.reminder || "";
+    timeInput.addEventListener("change", () => {
+      sec.reminder = timeInput.value;
+      save();
+    });
+    const clearRem = document.createElement("button");
+    clearRem.type = "button";
+    clearRem.className = "icon-btn";
+    clearRem.textContent = "Clear";
+    clearRem.addEventListener("click", () => {
+      sec.reminder = "";
+      timeInput.value = "";
+      save();
+    });
+    remRow.append(timeInput, clearRem);
+    section.appendChild(remRow);
+
+    root.appendChild(section);
+  });
+
+  updateStats();
+}
+
+function updateStats() {
+  const r = getDayRecord(selected);
+  const allTasks = getAllTasksForRoutine(activeRoutineKey);
+  const total = allTasks.length;
+  const doneIds = allTasks.filter(t => r.done.includes(t.id));
+  const done = doneIds.length;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+
+  document.getElementById("percent").textContent = pct + "%";
+  document.getElementById("taskCount").textContent = `${done}/${total}`;
+  document.getElementById("progressFill").style.width = pct + "%";
+  document.getElementById("progressDetail").textContent = `${done} of ${total} activities completed`;
+  document.getElementById("progressLabel").textContent =
+    pct === 100 ? "All tasks completed — excellent work!" :
+    pct >= 60 ? "Great progress. Finish what you can." :
+    pct >= 25 ? "Good start. Keep building momentum." :
+    "Small steps add up. Start with one task.";
+
+  const jeeTasks = allTasks.filter(t => t.jee);
+  const jeeDone = jeeTasks.filter(t => r.done.includes(t.id)).length;
+  document.getElementById("jeeCount").textContent = `${jeeDone}/${jeeTasks.length}`;
+
+  let streak = 0;
+  const [y, m, d] = selected.split("-").map(Number);
+  const cursor = new Date(y, m - 1, d);
+  while (streak < 365) {
+    const key = cursor.toLocaleDateString("en-CA");
+    if ((state.days[key]?.done || []).length === 0) break;
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  document.getElementById("streak").textContent = streak + " days";
+  renderWeekly();
+}
+
+function renderWeekly() {
+  const box = document.getElementById("weekly");
+  box.innerHTML = "";
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = d.toLocaleDateString("en-CA");
+    const rKey = getRoutineKeyForDate(key);
+    const tasks = getAllTasksForRoutine(rKey);
+    const n = tasks.filter(t => (state.days[key]?.done || []).includes(t.id)).length;
+    const p = tasks.length ? Math.round((n / tasks.length) * 100) : 0;
+
+    const row = document.createElement("div");
+    row.className = "report-row";
+    const label = document.createElement("label");
+    label.textContent = d.toLocaleDateString(undefined, { weekday: "short" });
+    const bar = document.createElement("div");
+    bar.className = "report-bar";
+    const fill = document.createElement("div");
+    fill.style.width = p + "%";
+    bar.appendChild(fill);
+    const val = document.createElement("b");
+    val.textContent = p + "%";
+    row.append(label, bar, val);
+    box.appendChild(row);
+  }
+}
+
+function showReminder(title) {
+  const toast = document.getElementById("toast");
+  if (toast) {
+    toast.textContent = `⏰ Reminder: ${title}`;
+    toast.classList.add("show");
+    setTimeout(() => toast.classList.remove("show"), 6000);
+  }
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification("Student Tracker Reminder", { body: `Time for: ${title}` });
+  }
+}
+
+setInterval(() => {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const currentTime = `${hh}:${mm}`;
+  const todayKey = getRoutineKeyForDate(today());
+  const list = state.routines[todayKey] || [];
+
+  list.forEach(sec => {
+    const alertKey = `${today()}-${sec.id}-${currentTime}`;
+    if (sec.reminder === currentTime && lastAlertKey !== alertKey) {
+      lastAlertKey = alertKey;
+      showReminder(sec.title);
+    }
+  });
+}, 15000);
+
+const alertsBtn = document.getElementById("enableAlertsBtn");
+if (alertsBtn) {
+  alertsBtn.addEventListener("click", async () => {
+    if (!("Notification" in window)) {
+      alert("Browser notifications are not supported here. In-app alerts will still work!");
+      return;
+    }
+    const res = await Notification.requestPermission();
+    alert(res === "granted" ? "Notifications enabled!" : "In-app toast reminders will be used while this page is open.");
+  });
+}
+
+const addSecBtn = document.getElementById("addSectionBtn");
+if (addSecBtn) {
+  addSecBtn.addEventListener("click", () => {
+    const title = prompt("Routine title (e.g., Physics Revision):");
+    if (!title || !title.trim()) return;
+    const time = prompt("Time label (e.g., 5:00 – 6:00 PM):", "5:00 – 6:00 PM") || "";
+    const rawTasks = prompt("Tasks (separate by commas):", "Revise concepts, Solve questions");
+    const tasks = (rawTasks || "").split(",").map(t => t.trim()).filter(Boolean);
+    if (!tasks.length) return;
+    const isJee = confirm("Count this routine toward JEE tasks?");
+
+    state.routines[activeRoutineKey].push({
+      id: "c" + Date.now(),
+      title: title.trim(),
+      time: time.trim(),
+      reminder: "",
+      jee: isJee,
+      tasks
+    });
+    save();
+    render();
+  });
+}
+
+picker.addEventListener("change", () => {
+  selected = picker.value || today();
+  activeRoutineKey = getRoutineKeyForDate(selected);
+  render();
 });
-document.getElementById("importBtn").addEventListener("click",()=>document.getElementById("importFile").click());
-document.getElementById("importFile").addEventListener("change",async e=>{
- const file=e.target.files[0];if(!file)return;try{const incoming=JSON.parse(await file.text());if(!incoming||typeof incoming!=="object"||Array.isArray(incoming))throw Error();data={...data,...incoming};save();render();alert("Backup imported successfully.")}catch(err){alert("That backup file could not be read.")}e.target.value="";
+
+document.getElementById("notes").addEventListener("input", () => {
+  const status = document.getElementById("noteStatus");
+  status.textContent = "Saving…";
+  clearTimeout(noteTimer);
+  clearTimeout(statusResetTimer);
+  noteTimer = setTimeout(() => {
+    getDayRecord(selected).notes = document.getElementById("notes").value;
+    save();
+    status.textContent = "Saved automatically";
+    statusResetTimer = setTimeout(() => { status.textContent = ""; }, 2000);
+  }, 450);
 });
+
+document.getElementById("saveNotes").addEventListener("click", () => {
+  clearTimeout(noteTimer);
+  clearTimeout(statusResetTimer);
+  getDayRecord(selected).notes = document.getElementById("notes").value;
+  save();
+  const status = document.getElementById("noteStatus");
+  status.textContent = "Saved on this device";
+  statusResetTimer = setTimeout(() => { status.textContent = ""; }, 2000);
+});
+
+document.getElementById("resetDay").addEventListener("click", () => {
+  if (confirm("Clear all completed ticks and notes for " + selected + "?")) {
+    state.days[selected] = { done: [], notes: "" };
+    save();
+    render();
+  }
+});
+
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "student-tracker-backup.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+document.getElementById("importBtn").addEventListener("click", () => document.getElementById("importFile").click());
+
+document.getElementById("importFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const incoming = JSON.parse(await file.text());
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) throw Error("Invalid format");
+
+    const cleanDays = incoming.days && typeof incoming.days === "object" ? incoming.days : incoming;
+    Object.entries(cleanDays).forEach(([day, val]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+      if (val && typeof val === "object") {
+        state.days[day] = {
+          done: Array.isArray(val.done) ? val.done.filter(x => typeof x === "string") : [],
+          notes: typeof val.notes === "string" ? val.notes : ""
+        };
+      }
+    });
+
+    if (incoming.routines && typeof incoming.routines === "object") {
+      if (Array.isArray(incoming.routines.weekday)) state.routines.weekday = incoming.routines.weekday;
+      if (Array.isArray(incoming.routines.weekend)) state.routines.weekend = incoming.routines.weekend;
+    }
+
+    save();
+    render();
+    alert("Backup imported successfully.");
+  } catch (err) {
+    alert("That backup file could not be read or has an invalid format.");
+  }
+  e.target.value = "";
+});
+
 render();
 </script>
 
